@@ -34,7 +34,7 @@ public class CurrencyResponse
     this.date = date;
   }
 
-  public void setRates(Map<String, Double> rates)
+  public void setRates(Map< String, Double > rates)
   {
     this.rates = rates;
   }

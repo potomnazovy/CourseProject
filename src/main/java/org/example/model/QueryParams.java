@@ -44,10 +44,14 @@ public class QueryParams
         sb.append("&");
       }
 
-      sb.append(map.getKey()).append("=").append(map.getValue());
+      sb.append(encode(map.getKey())).append("=").append(encode(map.getValue()));
       flag = false;
     }
 
     return sb.toString();
+  }
+  private static String encode(String part)
+  {
+    return java.net.URLEncoder.encode(part, java.nio.charset.StandardCharsets.UTF_8).replace("%2C", ",");
   }
 }

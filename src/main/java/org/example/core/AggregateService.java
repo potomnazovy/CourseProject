@@ -1,6 +1,5 @@
 package org.example.core;
 
-import com.google.gson.stream.MalformedJsonException;
 import org.example.exception.AppException;
 import org.example.http.HttpClient;
 import org.example.model.AggregatedRecord;
@@ -11,7 +10,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -70,31 +68,14 @@ public class AggregateService
 
         records.addAll(curr);
       }
-      catch (MalformedJsonException e)
-      {
-        logger.error("Ошибка формата JSON от {}: {}", name, e.getMessage());
-      }
       catch (IOException e)
       {
-        logger.error("Сетевая ошибка при опросе {} из-за HTTP клиента: {}", name, e.getMessage());
+        throw new AppException("Ошибка HTTP при опросе " + name + ": " + e.getMessage(), e);
       }
       catch (InterruptedException e)
       {
-        logger.error("Опрос API {} был прерван: {}", name, e.getMessage());
         Thread.currentThread().interrupt();
-      }
-      catch (AppException e)
-      {
-        logger.error("Ошибка приложения при опросе {}: {}", name, e.getMessage());
-      }
-      catch (DateTimeParseException e)
-      {
-        logger.error("Ошибка при опросе {} из-за парсинга даты: {}", name, e.getMessage());
-      }
-      catch (RuntimeException e)
-      {
-        logger.error("Непредвиденная ошибка при опросе {}: [{}] {}",
-          name, e.getClass().getSimpleName(), e.getMessage());
+        throw new AppException("Опрос прерван: " + name, e);
       }
     }
 

@@ -7,8 +7,6 @@ import com.google.gson.reflect.TypeToken;
 import org.example.adaptor.LocalDateTimeAdaptor;
 import org.example.exception.StorageException;
 import org.example.model.AggregatedRecord;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.lang.reflect.Type;
@@ -20,7 +18,6 @@ import java.util.List;
 
 public class JsonStorage implements Storage
 {
-  private static final Logger log = LoggerFactory.getLogger(JsonStorage.class);
 
   private final Gson gson = new GsonBuilder()
     .setPrettyPrinting()
@@ -52,22 +49,24 @@ public class JsonStorage implements Storage
       List< AggregatedRecord > toWrite = records;
       if (mode == WriteMode.APPEND)
       {
-        List< AggregatedRecord > all = new ArrayList<>();
-        try
-        {
-          all = readAll();
-        }
-        catch (JsonSyntaxException e)
-        {
-          log.warn("Файл был поврежден, перезаписываем заново");
-        }
-
+        List< AggregatedRecord > all = readAll();
         all.addAll(records);
         toWrite = all;
       }
 
       String json = this.gson.toJson(toWrite);
-      Files.writeString(Path.of(this.path), json);
+      Path destination = Path.of(path).toAbsolutePath();
+      Path temp = Files.createTempFile(destination.getParent(), ".polling-", ".tmp");
+      try
+      {
+        Files.writeString(temp, json);
+        Files.move(temp, destination, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+          java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+      }
+      finally
+      {
+        Files.deleteIfExists(temp);
+      }
     }
     catch (IOException e)
     {
@@ -89,7 +88,10 @@ public class JsonStorage implements Storage
       String json = Files.readString(currPath);
 
       Type aggragatedType = new TypeToken< List< AggregatedRecord > >(){}.getType();
-      return this.gson.fromJson(json, aggragatedType);
+      if (json.isBlank()) return new ArrayList<>();
+      List<AggregatedRecord> records = this.gson.fromJson(json, aggragatedType);
+      if (records == null) throw new JsonSyntaxException("Ожидается массив записей");
+      return records;
     }
     catch (IOException e)
     {
@@ -105,39 +107,6 @@ public class JsonStorage implements Storage
       throw new IllegalArgumentException("Источник должен быть указан");
     }
 
-    try
-    {
-      Path currPath = Path.of(this.path);
-      if (!Files.exists(currPath))
-      {
-        return new ArrayList<>();
-      }
-
-      String json = Files.readString(currPath);
-
-      Type aggregatedType = new TypeToken< List< AggregatedRecord > >(){}.getType();
-      List< AggregatedRecord > records = this.gson.fromJson(json, aggregatedType);
-
-      if (records == null)
-      {
-        return new ArrayList<>();
-      }
-
-      List< AggregatedRecord > result = new ArrayList<>();
-
-      for (AggregatedRecord record : records)
-      {
-        if (record.getSource().equals(source))
-        {
-          result.add(record);
-        }
-      }
-
-      return result;
-    }
-    catch (IOException e)
-    {
-      throw new StorageException("Ошибка в чтении json файла по заданному источнику: " + this.path, e);
-    }
+    return readAll().stream().filter(r -> source.equals(r.getSource())).toList();
   }
 }

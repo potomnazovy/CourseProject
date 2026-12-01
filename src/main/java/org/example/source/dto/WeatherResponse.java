@@ -13,20 +13,20 @@ public class WeatherResponse
   public static class Current
   {
     private String time;
-    private double temperature_2m;
-    private double wind_speed_10m;
+    private Double temperature_2m;
+    private Double wind_speed_10m;
 
     public String getTime()
     {
       return this.time;
     }
 
-    public double getTemperature_2m()
+    public Double getTemperature_2m()
     {
       return this.temperature_2m;
     }
 
-    public double getWind_speed_10m()
+    public Double getWind_speed_10m()
     {
       return this.wind_speed_10m;
     }
@@ -36,12 +36,12 @@ public class WeatherResponse
       this.time = time;
     }
 
-    public void setTemperature_2m(double temperature_2m)
+    public void setTemperature_2m(Double temperature_2m)
     {
       this.temperature_2m = temperature_2m;
     }
 
-    public void setWind_speed_10m(double wind_speed_10m)
+    public void setWind_speed_10m(Double wind_speed_10m)
     {
       this.wind_speed_10m = wind_speed_10m;
     }

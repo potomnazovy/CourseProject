@@ -1,162 +1,63 @@
 package org.example.controller;
 
-import org.example.core.AppProperties;
+import org.example.core.PollingService;
 import org.example.core.SchedulerService;
 import org.example.model.AggregatedRecord;
-import org.example.model.QueryParams;
 import org.example.model.StartRequest;
-import org.example.storage.*;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 
+@SuppressWarnings("unused")
 @RestController
-@RequestMapping("/polling")
 public class PollingController
 {
-  private final SchedulerService schedulerService;
-  private final Map< String, List< QueryParams > > defParams;
-  private final AppProperties appProperties;
+  private final PollingService polling;
+  private final SchedulerService scheduler;
 
-  public PollingController(
-    SchedulerService schedulerService,
-    Map< String, List< QueryParams > > defParams,
-    AppProperties appProperties)
+  public PollingController(PollingService polling, SchedulerService scheduler)
   {
-    if (schedulerService == null)
-    {
-      throw new IllegalArgumentException("Переданный планировщик не должен быть null");
-    }
-
-    if (defParams == null)
-    {
-      throw new IllegalArgumentException("Переданные параметры не должны быть null");
-    }
-
-    this.schedulerService = schedulerService;
-    this.defParams = defParams;
-    this.appProperties = appProperties;
+    this.polling = polling;
+    this.scheduler = scheduler;
   }
 
-  @PostMapping("/start")
-  public ResponseEntity< String > start(@RequestBody(required = false) StartRequest request)
+  @PostMapping("/polling/start")
+  public String start(@RequestBody(required = false) StartRequest request)
   {
-    if (request == null)
-    {
-      request = new StartRequest();
-    }
-
-    int n = (request.getN() != null)
-      ? request.getN()
-      : this.appProperties.getDefaultN();
-
-    int t = (request.getT() != null)
-      ? request.getT()
-      : this.appProperties.getDefaultT();
-
-    String filePath = (request.getFile() != null)
-      ? request.getFile()
-      : this.appProperties.getDefaultFilePath();
-
-    String modeStr = (request.getMode() != null)
-      ? request.getMode()
-      : this.appProperties.getDefaultMode();
-
-    WriteMode mode = helperWithWriteMode(modeStr);
-
-    String format = (request.getFormat() != null)
-      ? request.getFormat()
-      : this.appProperties.getDefaultFormat();
-
-    List< String > apis = (request.getApis() != null)
-      ? request.getApis()
-      : this.appProperties.getDefaultApis();
-
-    Map< String, List< QueryParams > > params;
-
-    if (request.getSources() != null)
-    {
-      params = convertToQueryParams(request.getSources());
-    }
-    else
-    {
-      params = this.defParams;
-    }
-
-    try
-    {
-      this.schedulerService.start(apis, params, filePath, mode, format, n, t);
-      return ResponseEntity.ok("Опрос успешно запущен. Потоков: " + n + ", интервал: " + t + " сек.");
-    }
-    catch (IllegalArgumentException e)
-    {
-      return ResponseEntity.status(409).body(e.getMessage());
-    }
+    return this.polling.start(request);
   }
 
-  @PostMapping("/stop")
-  public ResponseEntity< String > stop()
+  @ExceptionHandler(IllegalArgumentException.class)
+  public ResponseEntity< String > invalid(IllegalArgumentException error)
   {
-    this.schedulerService.stop();
-    return ResponseEntity.ok("Опрос остановлен");
+    return ResponseEntity.badRequest().body(error.getMessage());
   }
 
-  @GetMapping("/status")
-  public ResponseEntity< Map< String, Object > > status()
+  @ExceptionHandler(IllegalStateException.class)
+  public ResponseEntity< String > conflict(IllegalStateException error)
   {
-    return ResponseEntity.ok(Map.of("running", schedulerService.isRunning()));
+    return ResponseEntity.status(409).body(error.getMessage());
   }
 
-  @GetMapping("/data")
-  public ResponseEntity< List< AggregatedRecord > > getData(@RequestParam(required = false) String source,
-                                                            @RequestParam(defaultValue = "data.json") String filePath,
-                                                            @RequestParam(defaultValue = "json") String format)
+  @PostMapping("/polling/stop")
+  public String stop()
   {
-    Storage storage = StorageFactory.createStorage(format, filePath);
-
-    List< AggregatedRecord > list = (source == null)
-      ? storage.readAll()
-      : storage.readBySource(source);
-
-    return ResponseEntity.ok(list);
+    this.scheduler.stop();
+    return "Опрос остановлен";
   }
 
-  private Map< String, List< QueryParams > > convertToQueryParams(
-    Map< String, List< Map< String, String > > > sources)
+  @GetMapping("/polling/status")
+  public Map< String, Object > status()
   {
-    Map< String, List< QueryParams > > result = new TreeMap<>();
-
-    for (Map.Entry< String, List< Map< String, String > > > source : sources.entrySet())
-    {
-      List< QueryParams > list = new ArrayList<>();
-      for (Map< String, String > map : source.getValue())
-      {
-        QueryParams params = new QueryParams();
-        for (Map.Entry< String, String > entry : map.entrySet())
-        {
-          params.add(entry.getKey(), entry.getValue());
-        }
-
-        list.add(params);
-      }
-
-      result.put(source.getKey(), list);
-    }
-
-    return result;
+    return this.scheduler.status();
   }
 
-  private WriteMode helperWithWriteMode(String writeModeStr)
+  @GetMapping({"/data", "/polling/data"})
+  public List< AggregatedRecord > data(@RequestParam(required = false) String source,
+                                       @RequestParam(required = false) String filePath,
+                                       @RequestParam(required = false) String format)
   {
-    if (writeModeStr == null)
-    {
-      return WriteMode.APPEND;
-    }
-
-    return "create".equalsIgnoreCase(writeModeStr) ? WriteMode.CREATE : WriteMode.APPEND;
+    return this.polling.read(source, filePath, format);
   }
 }

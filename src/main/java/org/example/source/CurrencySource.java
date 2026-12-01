@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import org.example.model.AggregatedRecord;
 import org.example.model.QueryParams;
 import org.example.source.dto.CurrencyResponse;
+import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -11,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+@Component("currency")
 public class CurrencySource implements ApiSource
 {
   private static final String BASE_URL = "https://api.frankfurter.dev/v1/latest";

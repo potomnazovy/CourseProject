@@ -4,15 +4,33 @@ import com.google.gson.Gson;
 import org.example.model.AggregatedRecord;
 import org.example.model.QueryParams;
 import org.example.source.dto.WeatherResponse;
+import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+@Component("weather")
 public class WeatherSource implements ApiSource
 {
   private static final String BASE_URL = "https://api.open-meteo.com/v1/forecast";
+
+  @Override
+  public void validate(QueryParams params)
+  {
+    coordinate(params, "latitude", 90);
+    coordinate(params, "longitude", 180);
+  }
+
+  private void coordinate(QueryParams params, String name, int limit)
+  {
+    double value = Double.parseDouble(params.getParams().getOrDefault(name, ""));
+    if (!Double.isFinite(value) || Math.abs(value) > limit)
+    {
+      throw new IllegalArgumentException("Недопустимая координата: " + name);
+    }
+  }
 
   @Override
   public String getName()
@@ -23,7 +41,15 @@ public class WeatherSource implements ApiSource
   @Override
   public String buildUrl(QueryParams params)
   {
-    return BASE_URL + "?" + params.toQueryString();
+    QueryParams effective = new QueryParams();
+    params.getParams().forEach(effective::add);
+
+    if (!effective.getParams().containsKey("current") && !effective.getParams().containsKey("hourly"))
+    {
+      effective.add("current", "temperature_2m,wind_speed_10m");
+    }
+
+    return BASE_URL + "?" + effective.toQueryString();
   }
 
   @Override
@@ -33,7 +59,7 @@ public class WeatherSource implements ApiSource
 
     WeatherResponse response = gson.fromJson(json, WeatherResponse.class);
 
-    if (response == null || response.getCurrent() == null)
+    if (response == null)
     {
       return Collections.emptyList();
     }
@@ -44,13 +70,19 @@ public class WeatherSource implements ApiSource
     String longitude = params.getParams().getOrDefault("longitude", "0");
     String location = latitude + ";" + longitude;
 
-    LocalDateTime time = LocalDateTime.parse(response.getCurrent().getTime());
-
-    list.add(new AggregatedRecord("weather", location, "temperature_2m",
-      response.getCurrent().getTemperature_2m(), time));
-
-    list.add(new AggregatedRecord("weather", location, "wind_speed_10m",
-      response.getCurrent().getWind_speed_10m(), time));
+    var current = response.getCurrent();
+    if (current != null)
+    {
+      var time = LocalDateTime.parse(current.getTime());
+      if (current.getTemperature_2m() != null)
+      {
+        list.add(new AggregatedRecord(getName(), location, "temperature_2m", current.getTemperature_2m(), time));
+      }
+      if (current.getWind_speed_10m() != null)
+      {
+        list.add(new AggregatedRecord(getName(), location, "wind_speed_10m", current.getWind_speed_10m(), time));
+      }
+    }
 
     WeatherResponse.Hourly hourly = response.getHourly();
 
@@ -64,7 +96,7 @@ public class WeatherSource implements ApiSource
 
       for (int i = 0; i < limit; ++i)
       {
-        if (temps != null && temps.size() > i)
+        if (temps != null && temps.size() > i && temps.get(i) != null)
         {
           LocalDateTime forecastTime = LocalDateTime.parse(times.get(i));
           double forecastTemp = temps.get(i);
@@ -76,7 +108,7 @@ public class WeatherSource implements ApiSource
 
       for (int i = 0; i < limit; ++i)
       {
-        if (winds != null && winds.size() > i)
+        if (winds != null && winds.size() > i && winds.get(i) != null)
         {
           LocalDateTime forecastTime = LocalDateTime.parse(times.get(i));
           double forecastWind = winds.get(i);

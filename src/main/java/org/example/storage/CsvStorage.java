@@ -33,36 +33,16 @@ public class CsvStorage implements Storage
       throw new IllegalArgumentException("Передаваемый объект для записи в файл не должен быть пустым");
     }
 
-    Path currPath = Path.of(this.path);
-
-    try
+    Path destination = Path.of(path);
+    try (var writer = Files.newBufferedWriter(destination, StandardCharsets.UTF_8,
+      java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE,
+      mode == WriteMode.CREATE ? java.nio.file.StandardOpenOption.TRUNCATE_EXISTING :
+        java.nio.file.StandardOpenOption.APPEND);
+         var csv = new org.apache.commons.csv.CSVPrinter(writer, org.apache.commons.csv.CSVFormat.DEFAULT))
     {
-      List< AggregatedRecord > toWrite = record;
-
-      if (mode == WriteMode.APPEND) {
-        List< AggregatedRecord > all = readAll();
-        if (all == null)
-        {
-          all = new ArrayList<>();
-        }
-
-        all.addAll(record);
-        toWrite = all;
-      }
-
-      StringBuilder sb = new StringBuilder();
-      sb.append("source,param,field,value,timestamp\n");
-
-      for (AggregatedRecord curr : toWrite)
-      {
-        sb.append(curr.getSource()).append(",")
-          .append(curr.getParam()).append(",")
-          .append(curr.getField()).append(",")
-          .append(curr.getValue()).append(",")
-          .append(curr.getTimestamp()).append("\n");
-      }
-
-      Files.writeString(currPath, sb.toString(), StandardCharsets.UTF_8);
+      if (Files.size(destination) == 0) csv.printRecord("source","param","field","value","timestamp");
+      for (var row : record)
+        csv.printRecord(row.getSource(), row.getParam(), row.getField(), row.getValue(), row.getTimestamp());
     }
     catch (IOException e)
     {
@@ -79,31 +59,14 @@ public class CsvStorage implements Storage
       return new ArrayList<>();
     }
 
-    try
+    try (var reader = Files.newBufferedReader(currPath);
+         var csv = org.apache.commons.csv.CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).build().parse(reader))
     {
-      List< AggregatedRecord > record = new ArrayList<>();
-      List< String > lines = Files.readAllLines(currPath, StandardCharsets.UTF_8);
-
-      for (int i = 1; i < lines.size(); ++i)
-      {
-        String line = lines.get(i);
-        if (line.isBlank())
-        {
-          continue;
-        }
-
-        String[] parts = line.split(",");
-
-        String source = parts[0];
-        String param = parts[1];
-        String field = parts[2];
-        double value = Double.parseDouble(parts[3]);
-        LocalDateTime time = LocalDateTime.parse(parts[4]);
-
-        record.add(new AggregatedRecord(source, param, field, value, time));
-      }
-
-      return record;
+      List<AggregatedRecord> records = new ArrayList<>();
+      for (var row : csv)
+        records.add(new AggregatedRecord(row.get("source"), row.get("param"), row.get("field"),
+          Double.parseDouble(row.get("value")), LocalDateTime.parse(row.get("timestamp"))));
+      return records;
     }
     catch (IOException e)
     {
@@ -119,43 +82,6 @@ public class CsvStorage implements Storage
       throw new IllegalArgumentException("Источник должен быть указан");
     }
 
-    Path currPath = Path.of(this.path);
-    if (!Files.exists(currPath))
-    {
-      return new ArrayList<>();
-    }
-
-    try
-    {
-      List< AggregatedRecord > record = new ArrayList<>();
-      List< String > lines = Files.readAllLines(currPath, StandardCharsets.UTF_8);
-
-      for (int i = 1; i < lines.size(); ++i)
-      {
-        String line = lines.get(i);
-        if (line.isBlank())
-        {
-          continue;
-        }
-
-        String[] parts = line.split(",");
-        if (parts[0].equals(source))
-        {
-          String yaSource = parts[0];
-          String param = parts[1];
-          String field = parts[2];
-          double value = Double.parseDouble(parts[3]);
-          LocalDateTime time = LocalDateTime.parse(parts[4]);
-
-          record.add(new AggregatedRecord(yaSource, param, field, value, time));
-        }
-      }
-
-      return record;
-    }
-    catch (IOException e)
-    {
-      throw new StorageException("Ошибка в чтении csv файла по заданному источнику: " + this.path, e);
-    }
+    return readAll().stream().filter(r -> source.equals(r.getSource())).toList();
   }
 }
