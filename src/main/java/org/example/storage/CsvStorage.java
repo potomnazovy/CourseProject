@@ -1,12 +1,19 @@
 package org.example.storage;
 
+import org.apache.commons.csv.CSVFormat;
+import org.apache.commons.csv.CSVParser;
+import org.apache.commons.csv.CSVPrinter;
+import org.apache.commons.csv.CSVRecord;
 import org.example.exception.StorageException;
 import org.example.model.AggregatedRecord;
 
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,16 +40,25 @@ public class CsvStorage implements Storage
       throw new IllegalArgumentException("Передаваемый объект для записи в файл не должен быть пустым");
     }
 
-    Path destination = Path.of(path);
-    try (var writer = Files.newBufferedWriter(destination, StandardCharsets.UTF_8,
-      java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE,
-      mode == WriteMode.CREATE ? java.nio.file.StandardOpenOption.TRUNCATE_EXISTING :
-        java.nio.file.StandardOpenOption.APPEND);
-         var csv = new org.apache.commons.csv.CSVPrinter(writer, org.apache.commons.csv.CSVFormat.DEFAULT))
+    Path destination = Path.of(this.path);
+
+    try (BufferedWriter writer = Files.newBufferedWriter(destination, StandardCharsets.UTF_8,
+      StandardOpenOption.CREATE,
+      StandardOpenOption.WRITE,
+      mode == WriteMode.CREATE
+      ? StandardOpenOption.TRUNCATE_EXISTING
+      : StandardOpenOption.APPEND);
+      CSVPrinter csv = new CSVPrinter(writer, org.apache.commons.csv.CSVFormat.DEFAULT))
     {
-      if (Files.size(destination) == 0) csv.printRecord("source","param","field","value","timestamp");
-      for (var row : record)
+      if (Files.size(destination) == 0)
+      {
+        csv.printRecord("source","param","field","value","timestamp");
+      }
+
+      for (AggregatedRecord row : record)
+      {
         csv.printRecord(row.getSource(), row.getParam(), row.getField(), row.getValue(), row.getTimestamp());
+      }
     }
     catch (IOException e)
     {
@@ -59,13 +75,16 @@ public class CsvStorage implements Storage
       return new ArrayList<>();
     }
 
-    try (var reader = Files.newBufferedReader(currPath);
-         var csv = org.apache.commons.csv.CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).build().parse(reader))
+    try (BufferedReader reader = Files.newBufferedReader(currPath);
+      CSVParser csv = CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).build().parse(reader))
     {
-      List<AggregatedRecord> records = new ArrayList<>();
-      for (var row : csv)
+      List< AggregatedRecord > records = new ArrayList<>();
+      for (CSVRecord row : csv)
+      {
         records.add(new AggregatedRecord(row.get("source"), row.get("param"), row.get("field"),
           Double.parseDouble(row.get("value")), LocalDateTime.parse(row.get("timestamp"))));
+      }
+
       return records;
     }
     catch (IOException e)

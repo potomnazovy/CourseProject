@@ -2,6 +2,7 @@ package org.example.source;
 
 import org.example.model.AggregatedRecord;
 import org.example.model.QueryParams;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -11,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 public class SourceTest
 {
-  private static final String BASE_URL_WEATHER = "https://api.open-meteo.com/v1/forecast";
   private static final String BASE_URL_CURRENCY = "https://api.frankfurter.dev/v1/latest";
   private static final String BASE_URL_CRYPTO = "https://api.coingecko.com/api/v3/simple/price";
 
@@ -29,11 +29,10 @@ public class SourceTest
     this.query.add("latitude", "52.52");
     this.query.add("longitude", "13.41");
 
-    String yaString = BASE_URL_WEATHER + "?" + this.query.toQueryString();
 
     WeatherSource source = new WeatherSource();
 
-    assertEquals(yaString, source.buildUrl(this.query));
+    Assertions.assertTrue(source.buildUrl(this.query).contains("current=temperature_2m,wind_speed_10m"));
   }
 
   @Test

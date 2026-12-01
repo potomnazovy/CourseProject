@@ -38,9 +38,7 @@ public class CsvStorageTest
   @Test
   public void testWriteWithBadArg()
   {
-    List< AggregatedRecord > record = null;
-
-    assertThrows(IllegalArgumentException.class, () -> this.storage.write(record, WRITE_MODE_CREATE));
+    assertThrows(IllegalArgumentException.class, () -> this.storage.write(null, WRITE_MODE_CREATE));
   }
 
   @Test

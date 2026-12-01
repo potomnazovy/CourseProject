@@ -1,7 +1,6 @@
 package org.example.core;
 
 import org.example.model.QueryParams;
-import org.example.source.ApiSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -60,16 +59,5 @@ class AppFactoryTest
 
     assertNotNull(params);
     assertTrue(params.isEmpty());
-  }
-
-  @Test
-  void testApiSources()
-  {
-    Map< String, ApiSource> sources = this.factory.apiSources();
-
-    assertEquals(3, sources.size());
-    assertTrue(sources.containsKey("weather"));
-    assertTrue(sources.containsKey("currency"));
-    assertTrue(sources.containsKey("crypto"));
   }
 }

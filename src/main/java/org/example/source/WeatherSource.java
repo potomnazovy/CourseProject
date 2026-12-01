@@ -70,10 +70,10 @@ public class WeatherSource implements ApiSource
     String longitude = params.getParams().getOrDefault("longitude", "0");
     String location = latitude + ";" + longitude;
 
-    var current = response.getCurrent();
+    WeatherResponse.Current current = response.getCurrent();
     if (current != null)
     {
-      var time = LocalDateTime.parse(current.getTime());
+      LocalDateTime time = LocalDateTime.parse(current.getTime());
       if (current.getTemperature_2m() != null)
       {
         list.add(new AggregatedRecord(getName(), location, "temperature_2m", current.getTemperature_2m(), time));

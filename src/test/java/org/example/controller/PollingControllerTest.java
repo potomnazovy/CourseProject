@@ -1,117 +1,140 @@
 package org.example.controller;
 
-import org.example.core.AppProperties;
+import org.example.http.HttpClient;
 import org.example.core.SchedulerService;
-import org.example.model.AggregatedRecord;
-import org.example.storage.JsonStorage;
-import org.example.storage.WriteMode;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.concurrent.CountDownLatch;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
-import java.util.List;
-
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
+import java.util.concurrent.TimeUnit;
+import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@WebMvcTest(PollingController.class)
+@SpringBootTest
+@AutoConfigureMockMvc
 class PollingControllerTest
 {
-  @TempDir
-  Path tempDir;
+  @Autowired
+  MockMvc mvc;
 
   @Autowired
-  private MockMvc mockMvc;
+  SchedulerService scheduler;
 
   @MockBean
-  private SchedulerService schedulerService;
+  HttpClient http;
 
-  @MockBean
-  private AppProperties appProperties;
+  @TempDir
+  Path dir;
 
-  @BeforeEach
-  public void setUp()
+  @AfterEach
+  void stop()
   {
-    when(this.appProperties.getDefaultN()).thenReturn(3);
-    when(this.appProperties.getDefaultT()).thenReturn(10);
-    when(this.appProperties.getDefaultFilePath()).thenReturn("data.json");
-    when(this.appProperties.getDefaultFormat()).thenReturn("json");
-    when(this.appProperties.getDefaultMode()).thenReturn("append");
-    when(this.appProperties.getDefaultApis()).thenReturn(List.of("weather", "currency", "crypto"));
+    scheduler.stop();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"csv","json"})
+  void writesActualMeasurements(String format) throws Exception
+  {
+    when(http.get(contains("coingecko"))).thenReturn("{\"bitcoin\":{\"usd\":0,\"eur\":null}}");
+
+    when(http.get(contains("current="))).thenReturn(
+      "{\"current\":{\"time\":\"2026-11-30T12:00\",\"temperature_2m\":8,\"wind_speed_10m\":4}}");
+
+    String body = """
+      {"apis":["weather","crypto"],"format":"%s","file":"%s","mode":"create","t":10,
+       "sources":{"weather":[{"latitude":"40.71","longitude":"-74.00"}],
+       "crypto":[{"ids":"bitcoin","vs_currencies":"usd"},{"vs_currencies":"usd","ids":"bitcoin"}]}}
+      """.formatted(format, dir.resolve("out." + format));
+
+    mvc.perform(post("/polling/start")
+      .contentType("application/json")
+      .content(body))
+      .andExpect(status()
+      .isOk());
+
+    mvc.perform(post("/polling/start"))
+      .andExpect(status()
+      .isConflict());
+
+    mvc.perform(get("/polling/status"))
+      .andExpect(jsonPath("$.running")
+      .value(true))
+      .andExpect(jsonPath("$.n")
+      .value(3))
+      .andExpect(jsonPath("$.t")
+      .value(10));
+
+    await().atMost(5, TimeUnit.SECONDS)
+      .untilAsserted(() ->
+      mvc.perform(get("/data"))
+      .andExpect(jsonPath("$.length()")
+      .value(3)));
+
+    mvc.perform(post("/polling/stop"))
+      .andExpect(status()
+      .isOk());
+
+    mvc.perform(get("/polling/data")
+      .param("source","crypto"))
+      .andExpect(jsonPath("$.length()")
+      .value(1))
+      .andExpect(jsonPath("$[0].field")
+      .value("usd"))
+      .andExpect(jsonPath("$[0].value").value(0.0));
+
+    verify(http,times(1)).get(contains("coingecko"));
   }
 
   @Test
-  void testStartEndpoint() throws Exception
+  void zeroDelaySchedulesBothIdenticalEntries() throws Exception
   {
-    this.mockMvc.perform(post("/polling/start")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{}"))
-      .andExpect(status().isOk());
+    CountDownLatch started = new CountDownLatch(2);
+    CountDownLatch release = new CountDownLatch(1);
 
-    verify(this.schedulerService).start(any(), any(), any(), any(), any(), anyInt(), anyInt());
+    when(http.get(contains("coingecko"))).thenAnswer(call ->
+    {
+      started.countDown();
+      release.await();
+      return "{\"bitcoin\":{\"usd\":1}}";
+    });
+
+    String body = """
+      {"apis":["crypto"],"n":2,"t":0,"file":"%s","sources":{"crypto":[
+        {"ids":"bitcoin","vs_currencies":"usd"},{"ids":"bitcoin","vs_currencies":"usd"}]}}
+      """.formatted(dir.resolve("zero.json"));
+
+    try
+    {
+      mvc.perform(post("/polling/start").contentType("application/json").content(body)).andExpect(status().isOk());
+      org.junit.jupiter.api.Assertions.assertTrue(started.await(2, TimeUnit.SECONDS));
+    }
+    finally
+    {
+      release.countDown();
+      scheduler.stop();
+    }
   }
 
-  @Test
-  void testStartConflict() throws Exception
+  @ParameterizedTest
+  @ValueSource(strings = {"{\"n\":0}","{\"t\":-1}","{\"mode\":\"bad\"}","{\"format\":\"bad\"}","{\"apis\":[\"bad\"]}"})
+  void rejectsBadRequests(String body) throws Exception
   {
-    doThrow(new IllegalArgumentException("Уже запущен"))
-      .when(this.schedulerService).start(any(), any(), any(), any(), any(), anyInt(), anyInt());
-
-    this.mockMvc.perform(post("/polling/start")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content("{}"))
-      .andExpect(status().isConflict());
-  }
-
-  @Test
-  void testStopEndpoint() throws Exception
-  {
-    this.mockMvc.perform(post("/polling/stop"))
-      .andExpect(status().isOk());
-
-    verify(this.schedulerService).stop();
-  }
-
-  @Test
-  void testStatusEndpoint() throws Exception
-  {
-    when(this.schedulerService.isRunning()).thenReturn(true);
-
-    this.mockMvc.perform(get("/polling/status"))
-      .andExpect(status().isOk())
-      .andExpect(jsonPath("$.running").value(true));
-  }
-
-  @Test
-  void testGetDataEndpoint() throws Exception
-  {
-    Path tempFile = tempDir.resolve("test_data.json");
-    String filePath = tempFile.toString();
-
-    AggregatedRecord record = new AggregatedRecord(
-      "weather", "Berlin", "temp", 20.0, LocalDateTime.now());
-
-    JsonStorage storage = new JsonStorage(filePath);
-    storage.write(List.of(record), WriteMode.CREATE);
-
-    this.mockMvc.perform(get("/polling/data")
-        .param("format", "json")
-        .param("filePath", filePath))
-      .andExpect(status().isOk())
-      .andExpect(jsonPath("$[0].source").value("weather"))
-      .andExpect(jsonPath("$[0].param").value("Berlin"))
-      .andExpect(jsonPath("$[0].value").value(20.0));
+    mvc.perform(post("/polling/start")
+      .contentType("application/json")
+      .content(body))
+      .andExpect(status().isBadRequest());
   }
 }

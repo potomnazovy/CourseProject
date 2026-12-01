@@ -10,9 +10,11 @@ public class StorageFactory
     {
       return new CsvStorage(filePath);
     }
-    else
+    if ("json".equalsIgnoreCase(format))
     {
       return new JsonStorage(filePath);
     }
+
+    throw new IllegalArgumentException("Допустимые форматы: csv, json");
   }
 }

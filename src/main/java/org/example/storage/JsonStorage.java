@@ -57,6 +57,7 @@ public class JsonStorage implements Storage
       String json = this.gson.toJson(toWrite);
       Path destination = Path.of(path).toAbsolutePath();
       Path temp = Files.createTempFile(destination.getParent(), ".polling-", ".tmp");
+
       try
       {
         Files.writeString(temp, json);
@@ -88,9 +89,17 @@ public class JsonStorage implements Storage
       String json = Files.readString(currPath);
 
       Type aggragatedType = new TypeToken< List< AggregatedRecord > >(){}.getType();
-      if (json.isBlank()) return new ArrayList<>();
-      List<AggregatedRecord> records = this.gson.fromJson(json, aggragatedType);
-      if (records == null) throw new JsonSyntaxException("Ожидается массив записей");
+      if (json.isBlank())
+      {
+        return new ArrayList<>();
+      }
+
+      List< AggregatedRecord > records = this.gson.fromJson(json, aggragatedType);
+      if (records == null)
+      {
+        throw new JsonSyntaxException("Ожидается массив записей");
+      }
+
       return records;
     }
     catch (IOException e)

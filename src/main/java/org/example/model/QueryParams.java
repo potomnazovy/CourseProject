@@ -50,6 +50,7 @@ public class QueryParams
 
     return sb.toString();
   }
+
   private static String encode(String part)
   {
     return java.net.URLEncoder.encode(part, java.nio.charset.StandardCharsets.UTF_8).replace("%2C", ",");
