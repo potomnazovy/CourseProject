@@ -14,7 +14,7 @@ class AppFactoryTest
   private AppFactory factory;
 
   @BeforeEach
-  void setUp()
+  public void setUp()
   {
     AppProperties props = new AppProperties();
 
@@ -32,7 +32,7 @@ class AppFactoryTest
   }
 
   @Test
-  void testDefaultParams()
+  public void testDefaultParams()
   {
     Map< String, List< QueryParams > > params = this.factory.defaultParams();
 
@@ -49,7 +49,7 @@ class AppFactoryTest
   }
 
   @Test
-  void testEmptySources()
+  public void testEmptySources()
   {
     AppProperties emptyProps = new AppProperties();
     emptyProps.setSources(null);

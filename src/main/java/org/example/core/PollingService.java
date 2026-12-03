@@ -3,6 +3,7 @@ package org.example.core;
 import org.example.model.*;
 import org.example.source.ApiSource;
 import org.example.storage.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import java.util.*;
 
@@ -14,10 +15,11 @@ public class PollingService
   private final Map< String, ApiSource > sources;
   private final AppProperties appProperties;
 
+  @Autowired
   public PollingService(
     SchedulerService schedulerService,
     Map< String, List< QueryParams > > defParams,
-    AppProperties appProperties, Map<String, org.example.source.ApiSource> sources)
+    AppProperties appProperties, Map< String, ApiSource > sources)
   {
     if (schedulerService == null)
     {
@@ -93,7 +95,7 @@ public class PollingService
     return "Опрос успешно запущен. Потоков: " + n + ", интервал: " + t + " сек.";
   }
 
-  public List<AggregatedRecord> read(String source, String file, String format)
+  public List< AggregatedRecord > read(String source, String file, String format)
   {
     Storage storage = this.schedulerService.storage(file, format, this.appProperties);
     return source == null ? storage.readAll() : storage.readBySource(source);

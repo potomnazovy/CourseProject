@@ -9,6 +9,7 @@ import org.example.storage.StorageFactory;
 import org.example.storage.WriteMode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
@@ -36,6 +37,7 @@ public class SchedulerService
 
   private final AtomicBoolean isRunning = new AtomicBoolean(false);
 
+  @Autowired
   public SchedulerService(AggregateService aggregateService, ObjectProvider< ScheduledThreadPoolExecutor > pools)
   {
     this.aggregateService = aggregateService;
@@ -117,7 +119,11 @@ public class SchedulerService
       @Override
       public void run()
       {
-        if (pool.isShutdown()) return;
+        if (pool.isShutdown())
+        {
+          return;
+        }
+
         poll.run();
         try
         {

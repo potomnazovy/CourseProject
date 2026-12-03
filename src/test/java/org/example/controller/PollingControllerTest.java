@@ -17,6 +17,7 @@ import java.util.concurrent.CountDownLatch;
 import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -39,14 +40,14 @@ class PollingControllerTest
   Path dir;
 
   @AfterEach
-  void stop()
+  public void stop()
   {
     scheduler.stop();
   }
 
   @ParameterizedTest
   @ValueSource(strings = {"csv","json"})
-  void writesActualMeasurements(String format) throws Exception
+  public void writesActualMeasurements(String format) throws Exception
   {
     when(http.get(contains("coingecko"))).thenReturn("{\"bitcoin\":{\"usd\":0,\"eur\":null}}");
 
@@ -95,11 +96,11 @@ class PollingControllerTest
       .value("usd"))
       .andExpect(jsonPath("$[0].value").value(0.0));
 
-    verify(http,times(1)).get(contains("coingecko"));
+    verify(http, times(1)).get(contains("coingecko"));
   }
 
   @Test
-  void zeroDelaySchedulesBothIdenticalEntries() throws Exception
+  public void zeroDelaySchedulesBothIdenticalEntries() throws Exception
   {
     CountDownLatch started = new CountDownLatch(2);
     CountDownLatch release = new CountDownLatch(1);
@@ -119,7 +120,7 @@ class PollingControllerTest
     try
     {
       mvc.perform(post("/polling/start").contentType("application/json").content(body)).andExpect(status().isOk());
-      org.junit.jupiter.api.Assertions.assertTrue(started.await(2, TimeUnit.SECONDS));
+      assertTrue(started.await(2, TimeUnit.SECONDS));
     }
     finally
     {
@@ -130,7 +131,7 @@ class PollingControllerTest
 
   @ParameterizedTest
   @ValueSource(strings = {"{\"n\":0}","{\"t\":-1}","{\"mode\":\"bad\"}","{\"format\":\"bad\"}","{\"apis\":[\"bad\"]}"})
-  void rejectsBadRequests(String body) throws Exception
+  public void rejectsBadRequests(String body) throws Exception
   {
     mvc.perform(post("/polling/start")
       .contentType("application/json")

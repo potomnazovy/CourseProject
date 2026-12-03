@@ -48,7 +48,7 @@ public class CsvStorage implements Storage
       mode == WriteMode.CREATE
       ? StandardOpenOption.TRUNCATE_EXISTING
       : StandardOpenOption.APPEND);
-      CSVPrinter csv = new CSVPrinter(writer, org.apache.commons.csv.CSVFormat.DEFAULT))
+      CSVPrinter csv = new CSVPrinter(writer, CSVFormat.DEFAULT))
     {
       if (Files.size(destination) == 0)
       {

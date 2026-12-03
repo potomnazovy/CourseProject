@@ -29,7 +29,6 @@ public class SourceTest
     this.query.add("latitude", "52.52");
     this.query.add("longitude", "13.41");
 
-
     WeatherSource source = new WeatherSource();
 
     Assertions.assertTrue(source.buildUrl(this.query).contains("current=temperature_2m,wind_speed_10m"));
@@ -92,7 +91,7 @@ public class SourceTest
   }
 
   @Test
-  void testCurrencySourceParse()
+  public void testCurrencySourceParse()
   {
     String json = """
     {
@@ -113,7 +112,7 @@ public class SourceTest
   }
 
   @Test
-  void testCryptoSourceParse()
+  public void testCryptoSourceParse()
   {
     String json = """
     {
